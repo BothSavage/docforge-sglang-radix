@@ -1,0 +1,9 @@
+# DocForge Offline Copilot — Optional Full-GPU SGLang Deployment Dependencies
+#
+# NOTE: Zero pip packages are required to run DocForge Offline Copilot, its Web UI,
+# RadixPacker benchmarks, or unit tests in local offline simulator mode (Python 3.13 stdlib only).
+#
+# Install the packages below only when hosting a live SGLang inference server on GPU (AMD ROCm / NVIDIA CUDA):
+sglang[all]>=0.4.6
+xgrammar>=0.1.11
+openai>=1.58.0

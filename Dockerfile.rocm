@@ -1,0 +1,62 @@
+# Production AMD ROCm Deployment Image for SGLang + DocForge Offline Copilot
+# Target GPU: AMD Radeon PRO W7900D (48GB VRAM, RDNA3 / gfx1100) or MI250/MI300X
+#
+# Build:
+#   docker build -f Dockerfile.rocm -t docforge-sglang-rocm:latest .
+# Run (with pre-downloaded local model weights mounted for 100% offline execution):
+#   docker run --rm -it \
+#     --device=/dev/kfd --device=/dev/dri --group-add video \
+#     --ipc=host --shm-size=16g \
+#     -v /data/models:/models:ro \
+#     -p 30000:30000 -p 8080:8080 \
+#     -e MODEL_PATH=/models/Qwen2.5-Coder-32B-Instruct-AWQ \
+#     docforge-sglang-rocm:latest
+
+FROM lmsysorg/sglang:v0.4.6-rocm630
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    HSA_OVERRIDE_GFX_VERSION=11.0.0 \
+    HIP_VISIBLE_DEVICES=0 \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    SGLANG_PORT=30000 \
+    DOCFORGE_PORT=8080 \
+    MODEL_PATH=/models/Qwen2.5-Coder-32B-Instruct-AWQ
+
+WORKDIR /workspace/docforge
+
+COPY app/ /workspace/docforge/app/
+COPY web/ /workspace/docforge/web/
+COPY benchmarks/ /workspace/docforge/benchmarks/
+COPY scripts/ /workspace/docforge/scripts/
+COPY requirements.txt /workspace/docforge/requirements.txt
+
+RUN chmod +x /workspace/docforge/scripts/start_offline.sh
+
+EXPOSE 30000 8080
+
+# Launch SGLang with RadixAttention prefix caching + xgrammar constrained JSON decoding,
+# then start DocForge Offline Copilot UI pointing to localhost:30000/v1.
+CMD ["/bin/bash", "-lc", "\
+  python3 -m sglang.launch_server \
+    --model-path ${MODEL_PATH} \
+    --host 0.0.0.0 \
+    --port ${SGLANG_PORT} \
+    --mem-fraction-static 0.86 \
+    --context-length 32768 \
+    --grammar-backend xgrammar \
+    --schedule-policy lpm \
+    & \
+  SGLANG_PID=$!; \
+  echo '[DocForge] Waiting for SGLang server on port '${SGLANG_PORT}'...'; \
+  for i in $(seq 1 90); do \
+    if curl -sf http://127.0.0.1:${SGLANG_PORT}/health >/dev/null 2>&1; then \
+      echo '[DocForge] SGLang server is ready.'; \
+      break; \
+    fi; \
+    sleep 2; \
+  done; \
+  python3 -m app.server --host 0.0.0.0 --port ${DOCFORGE_PORT} --sglang-url http://127.0.0.1:${SGLANG_PORT}/v1 --mode sglang; \
+  kill ${SGLANG_PID} 2>/dev/null || true \
+"]

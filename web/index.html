@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocForge Offline Copilot · SGLang RadixAttention Multi-Agent</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a2f;
+      --panel-2: #18233f;
+      --border: #253459;
+      --text: #e6edf8;
+      --muted: #90a4c8;
+      --accent: #4f9cff;
+      --accent-2: #22d3ee;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --high: #f97316;
+      --crit: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at top right, #142244 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 16, 32, 0.85);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      backdrop-filter: blur(8px);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid; place-items: center; font-weight: 800; color: #06101f;
+    }
+    .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.2px; }
+    .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+    .status-pills { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .pill {
+      font-size: 12px; padding: 5px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+    .dot.warn { background: var(--warn); }
+
+    main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; display: grid; gap: 20px; }
+    .grid-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    @media (max-width: 960px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+    }
+    .card h2 { margin: 0 0 12px; font-size: 15px; display: flex; align-items: center; justify-content: space-between; }
+    .metric {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .metric .label { font-size: 12px; color: var(--muted); }
+    .metric .val { font-size: 24px; font-weight: 700; margin-top: 4px; color: #fff; }
+    .metric .sub { font-size: 11px; color: var(--accent-2); margin-top: 2px; }
+
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    input[type="text"], textarea {
+      width: 100%;
+      background: #0c1326;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+    textarea { min-height: 155px; resize: vertical; }
+    button {
+      background: linear-gradient(135deg, var(--accent), #2563eb);
+      color: #fff; border: none; border-radius: 10px;
+      padding: 10px 16px; font-weight: 600; font-size: 13px; cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+    button:hover { opacity: 0.93; }
+    button:active { transform: translateY(1px); }
+    button.secondary {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 6px;
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+    }
+    .sev-critical { background: rgba(239,68,68,0.2); color: #fca5a5; border: 1px solid var(--crit); }
+    .sev-high { background: rgba(249,115,22,0.2); color: #fdba74; border: 1px solid var(--high); }
+    .sev-medium { background: rgba(245,158,11,0.2); color: #fcd34d; border: 1px solid var(--warn); }
+    .sev-low { background: rgba(79,156,255,0.2); color: #93c5fd; border: 1px solid var(--accent); }
+    .sev-info { background: rgba(34,197,94,0.18); color: #86efac; border: 1px solid var(--ok); }
+
+    .finding {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .finding-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .finding-title { font-weight: 600; font-size: 13px; }
+    .finding-file { font-family: var(--mono); font-size: 11px; color: var(--accent-2); margin-top: 3px; }
+    .finding-body { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+    .finding-rec { font-size: 12px; color: #c7f9cc; margin: 6px 0 0; }
+
+    .bar-row { margin-bottom: 12px; }
+    .bar-meta { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+    .bar-track { height: 10px; background: #0c1326; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 0.35s ease; }
+
+    pre.diff {
+      background: #090f1e; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; font-family: var(--mono); font-size: 12px; overflow-x: auto; color: #cbd5e1; margin: 8px 0 0;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+    .error-box {
+      display: none; background: rgba(239,68,68,0.16); border: 1px solid var(--crit);
+      color: #fecaca; padding: 10px 14px; border-radius: 10px; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">DF</div>
+      <div>
+        <h1>DocForge Offline Copilot</h1>
+        <p>SGLang RadixAttention Multi-Agent 代码与文档离线审计工作台（100% 本地零外网）</p>
+      </div>
+    </div>
+    <div class="status-pills">
+      <span class="pill"><span class="dot" id="offlineDot"></span>100% Offline UI</span>
+      <span class="pill"><span class="dot warn" id="backendDot"></span><span id="backendLabel">检测后端中...</span></span>
+    </div>
+  </header>
+
+  <main>
+    <div id="errorBox" class="error-box"></div>
+
+    <section class="grid-2">
+      <div class="card">
+        <h2>
+          <span>1. 审计目标输入（本地路径或内联代码）</span>
+          <span class="muted">共享 Radix 前缀 · 3-Agent 协同</span>
+        </h2>
+        <div class="row" style="margin-bottom: 10px;">
+          <input type="text" id="localPath" placeholder="输入本地目录或文件路径，例如：./app 或 /path/to/repo" style="flex:1;" />
+          <button id="btnAuditPath">扫描本地路径</button>
+        </div>
+        <div class="muted" style="margin-bottom: 6px;">或直接编辑/粘贴 JSON 文件数组（点击“加载示例”体验 LocalMed 医疗内网示例）：</div>
+        <textarea id="inlineFiles" spellcheck="false"></textarea>
+        <div class="row" style="margin-top: 10px;">
+          <button id="btnAuditInline">运行 3-Agent 离线审计</button>
+          <button class="secondary" id="btnLoadSample">加载内置示例</button>
+          <button class="secondary" id="btnRunBench">运行 RadixPacker 基准对比</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>2. SGLang RadixAttention 前缀缓存与性能面板</span>
+          <span class="muted" id="prefixHash">Prefix SHA: --</span>
+        </h2>
+        <div class="grid-4" style="margin-bottom: 14px;">
+          <div class="metric">
+            <div class="label">热启动命中率</div>
+            <div class="val" id="mWarmHit">--%</div>
+            <div class="sub">Agent 2 &amp; 3 KV 复用</div>
+          </div>
+          <div class="metric">
+            <div class="label">Prefill 节省</div>
+            <div class="val" id="mSaved">--%</div>
+            <div class="sub" id="mSavedTok">对比 Naive Prompt</div>
+          </div>
+          <div class="metric">
+            <div class="label">TTFT 理论加速</div>
+            <div class="val" id="mSpeedup">--x</div>
+            <div class="sub">RadixPacker 优化</div>
+          </div>
+          <div class="metric">
+            <div class="label">发布就绪度</div>
+            <div class="val" id="mReadiness" style="font-size:18px;">--</div>
+            <div class="sub" id="mTotalMs">总耗时 -- ms</div>
+          </div>
+        </div>
+        <div id="latencyBars">
+          <div class="muted">点击“运行 3-Agent 离线审计”或“运行 RadixPacker 基准对比”查看实时指标。</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid-3">
+      <div class="card">
+        <h2><span>ArchitectAgent · 架构审计</span><span class="badge sev-info" id="archScore">--</span></h2>
+        <p class="muted" id="archSummary">等待审计...</p>
+        <div id="archFindings"></div>
+      </div>
+      <div class="card">
+        <h2><span>SecurityAuditorAgent · 安全与离线合规</span><span class="badge sev-info" id="secScore">--</span></h2>
+        <p class="muted" id="secSummary">等待审计...</p>
+        <div id="secFindings"></div>
+      </div>
+      <div class="card">
+        <h2><span>PatchSynthesizerAgent · 修复补丁编排</span><span class="badge sev-low" id="patchBadge">--</span></h2>
+        <p class="muted" id="patchSummary">等待审计...</p>
+        <div id="patchList"></div>
+      </div>
+    </section>
+
+    <section class="card" id="benchCard" style="display:none;">
+      <h2><span>RadixPacker 推理优化基准对比（Naive vs. Radix-Aligned Prefix）</span><span class="muted">Track 2 · 实时可复现</span></h2>
+      <div id="benchContent" class="grid-2"></div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    function showError(msg) {
+      const box = $("errorBox");
+      if (!msg) { box.style.display = "none"; box.textContent = ""; return; }
+      box.style.display = "block";
+      box.textContent = msg;
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch("/api/health");
+        const data = await res.json();
+        const backend = data.sglang?.active_backend || "offline-simulator";
+        $("backendLabel").textContent = backend === "sglang"
+          ? `SGLang Live (${data.sglang.url})`
+          : `Offline Simulator (Zero-GPU Mode)`;
+        $("backendDot").className = backend === "sglang" ? "dot" : "dot warn";
+      } catch (e) {
+        $("backendLabel").textContent = "Server Offline";
+      }
+    }
+
+    async function loadSample() {
+      showError("");
+      const res = await fetch("/api/sample");
+      const data = await res.json();
+      $("inlineFiles").value = JSON.stringify(data.files, null, 2);
+    }
+
+    function renderFindings(containerId, findings) {
+      const el = $(containerId);
+      if (!findings || !findings.length) {
+        el.innerHTML = `<div class="muted">无异常项。</div>`;
+        return;
+      }
+      el.innerHTML = findings.map((f) => `
+        <div class="finding">
+          <div class="finding-head">
+            <span class="finding-title">${esc(f.id)} · ${esc(f.title)}</span>
+            <span class="badge sev-${esc(f.severity)}">${esc(f.severity)}</span>
+          </div>
+          <div class="finding-file">${esc(f.file)}</div>
+          <p class="finding-body">${esc(f.detail)}</p>
+          <p class="finding-rec">建议：${esc(f.recommendation)}</p>
+        </div>
+      `).join("");
+    }
+
+    function renderAuditReport(report) {
+      $("prefixHash").textContent = `Prefix SHA: ${report.shared_prefix_hash}`;
+      const rs = report.radix_stats;
+      $("mWarmHit").textContent = `${(rs.warm_hit_rate * 100).toFixed(1)}%`;
+      $("mSaved").textContent = `${rs.naive_vs_radix.prefill_reduction_pct}%`;
+      $("mSavedTok").textContent = `节省 ${rs.naive_vs_radix.prefill_tokens_saved} prefill tokens`;
+      $("mSpeedup").textContent = `${rs.naive_vs_radix.ttft_speedup_x}x`;
+      $("mReadiness").textContent = report.agents.patch_synthesizer.release_readiness;
+      $("mTotalMs").textContent = `总耗时 ${report.total_wall_ms} ms · ${report.backend}`;
+
+      const maxLat = Math.max(...report.latency_breakdown.map((x) => x.latency_ms), 1);
+      $("latencyBars").innerHTML = report.latency_breakdown.map((item) => {
+        const pct = Math.min(100, Math.round((item.latency_ms / maxLat) * 100));
+        const hitPct = (item.prefix_hit_rate * 100).toFixed(1);
+        return `
+          <div class="bar-row">
+            <div class="bar-meta">
+              <span><strong>${esc(item.agent)}</strong> · 命中率 ${hitPct}% (${item.cached_prefix_tokens}/${item.prompt_tokens} tok)</span>
+              <span>${item.latency_ms} ms</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+          </div>
+        `;
+      }).join("");
+
+      const arch = report.agents.architect;
+      $("archScore").textContent = `Score ${arch.architecture_score}`;
+      $("archSummary").textContent = arch.summary;
+      renderFindings("archFindings", arch.findings);
+
+      const sec = report.agents.security;
+      $("secScore").textContent = `Score ${sec.security_score} · ${sec.offline_compliant ? "Offline OK" : "CDN Leak"}`;
+      $("secScore").className = `badge ${sec.offline_compliant ? "sev-info" : "sev-high"}`;
+      $("secSummary").textContent = sec.summary;
+      renderFindings("secFindings", sec.findings);
+
+      const patch = report.agents.patch_synthesizer;
+      $("patchBadge").textContent = patch.release_readiness;
+      $("patchSummary").textContent = patch.executive_summary;
+      $("patchList").innerHTML = (patch.patches || []).map((p) => `
+        <div class="finding">
+          <div class="finding-head">
+            <span class="finding-title">${esc(p.patch_id)} (${esc(p.issue_ref)})</span>
+            <span class="badge ${p.priority === "P0" ? "sev-critical" : p.priority === "P1" ? "sev-medium" : "sev-low"}">${esc(p.priority)}</span>
+          </div>
+          <div class="finding-file">${esc(p.target)}</div>
+          <p class="finding-rec">${esc(p.action)}</p>
+          <pre class="diff">${esc(p.diff_preview)}</pre>
+        </div>
+      `).join("");
+    }
+
+    async function runAudit(payload) {
+      showError("");
+      try {
+        const res = await fetch("/api/audit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) { showError(data.error || "Audit failed"); return; }
+        renderAuditReport(data);
+      } catch (e) {
+        showError(`请求失败：${e.message}`);
+      }
+    }
+
+    async function runBenchmark() {
+      showError("");
+      let files = [];
+      try { files = JSON.parse($("inlineFiles").value || "[]"); } catch (_) {}
+      const res = await fetch("/api/benchmark", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project_name: "WebBench", files }),
+      });
+      const data = await res.json();
+      $("benchCard").style.display = "block";
+      const n = data.naive.summary;
+      const r = data.radix_packed.summary;
+      const imp = data.improvement;
+      $("benchContent").innerHTML = `
+        <div class="metric">
+          <div class="label">Naive Uncached Prompt（基线）</div>
+          <div class="val">${(n.warm_hit_rate * 100).toFixed(1)}% 热命中率</div>
+          <div class="sub">Uncached Prefill: ${n.uncached_prefill_tokens} tokens · Est. TTFT: ${n.total_estimated_ttft_ms} ms</div>
+        </div>
+        <div class="metric">
+          <div class="label">RadixPacker Canonical Prefix（优化后）</div>
+          <div class="val" style="color:#4ade80;">${(r.warm_hit_rate * 100).toFixed(1)}% 热命中率</div>
+          <div class="sub">Uncached Prefill: ${r.uncached_prefill_tokens} tokens · Est. TTFT: ${r.total_estimated_ttft_ms} ms（${imp.ttft_speedup_x}x 加速，节省 ${imp.prefill_reduction_pct}%）</div>
+        </div>
+      `;
+    }
+
+    $("btnLoadSample").addEventListener("click", loadSample);
+    $("btnAuditPath").addEventListener("click", () => {
+      const p = $("localPath").value.trim();
+      if (!p) { showError("请输入本地目录或文件路径。"); return; }
+      runAudit({ path: p });
+    });
+    $("btnAuditInline").addEventListener("click", () => {
+      try {
+        const files = JSON.parse($("inlineFiles").value);
+        runAudit({ project_name: "InlineDemo", files });
+      } catch (e) {
+        showError("内联文件 JSON 格式错误：" + e.message);
+      }
+    });
+    $("btnRunBench").addEventListener("click", runBenchmark);
+
+    checkHealth();
+    loadSample().then(() => {
+      // Automatically run a first demo audit so judges immediately see live results.
+      try {
+        const files = JSON.parse($("inlineFiles").value);
+        runAudit({ project_name: "LocalMed-Clinic-Demo", files });
+      } catch (_) {}
+    });
+  </script>
+</body>
+</html>
